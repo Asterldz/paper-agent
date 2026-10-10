@@ -9,8 +9,11 @@ import type { AgentRunReport, EvidenceSource } from '@/types/agentRuntime';
 export function AgentRunDetails({ report, onSource }: { report: AgentRunReport; onSource: (source: EvidenceSource) => void }) {
   const exportReport = () => {
     // Export metadata, not API credentials, questions, or full paper passages.
-    const { sources, ...metadata } = report;
-    const data = { ...metadata, sources: sources.map(({ id, title, pageNumber, referenceNumber, url, sourceKind, locator }) => ({ id, title, pageNumber, referenceNumber, url, sourceKind, locator })) };
+    const { sources, research, ...metadata } = report;
+    const paperMetadata = ({ id, title, year, url, provider }: import('@/types/externalPaper').ExternalPaper) => ({ id, title, year, url, provider });
+    const data = { ...metadata, sources: sources.map(({ id, title, pageNumber, referenceNumber, url, sourceKind, locator }) => ({ id, title, pageNumber, referenceNumber, url, sourceKind, locator })),
+      research: research ? { request: research.request, gaps: research.gaps, searches: research.searches.map((search) => ({ ...search, papers: search.papers.map(paperMetadata) })),
+        reads: research.reads.map((read) => ({ ...read, paper: paperMetadata(read.paper) })) } : undefined };
     const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
     const link = document.createElement('a'); link.href = url; link.download = `paper-agent-run-${report.runId}.json`; link.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);

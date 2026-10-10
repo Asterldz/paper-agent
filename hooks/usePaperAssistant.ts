@@ -10,6 +10,7 @@ import { listLibraryDocuments, loadLibraryDocumentIndex } from '@/services/stora
 import { findRememberedTerms } from '@/services/storage/termMemory';
 import { externalPapers } from '@/services/agent/externalPapers';
 import { wikiLibrary } from '@/services/storage/wikiLibrary';
+import { RESEARCH_LIMITS } from '@/services/agent/researchWorkflow';
 
 export function usePaperAssistant(activeDocumentId: string | null) {
   const controllerRef = useRef<AbortController | null>(null);
@@ -28,7 +29,16 @@ export function usePaperAssistant(activeDocumentId: string | null) {
     const controller = new AbortController();
     controllerRef.current = controller;
     let timedOut = false;
-    const timeout = window.setTimeout(() => { timedOut = true; controller.abort(); }, 150_000);
+    const startedAt = Date.now();
+    let timeoutMs = 150_000;
+    let timeout = window.setTimeout(() => { timedOut = true; controller.abort(); }, timeoutMs);
+    const onResearchActivated = () => {
+      if (controller.signal.aborted) return;
+      timeoutMs = RESEARCH_LIMITS.timeoutMs;
+      window.clearTimeout(timeout);
+      // Extend the original deadline, not a fresh duration for each search.
+      timeout = window.setTimeout(() => { timedOut = true; controller.abort(); }, Math.max(0, startedAt + timeoutMs - Date.now()));
+    };
     try {
       // Keep the orchestration framework out of the PDF selection/translation path.
       const [{ runLiteratureGraph }, { createGraphModel }, { READING_SKILL }] = await Promise.all([
@@ -40,7 +50,7 @@ export function usePaperAssistant(activeDocumentId: string | null) {
       const result = await runLiteratureGraph({
         env: { documentId: activeDocumentId ?? 'current-document', title: reader.fileName || '当前论文', pages: reader.documentPages,
           selection: reader.activeSelection, listDocuments: listLibraryDocuments, loadPages: loadLibraryDocumentIndex,
-          lookupTerms: (text) => findRememberedTerms(text, 6), signal: controller.signal, external: externalPapers, wiki: wikiLibrary },
+          lookupTerms: (text) => findRememberedTerms(text, 6), signal: controller.signal, external: externalPapers, wiki: wikiLibrary, onResearchActivated },
         question, history, skill: READING_SKILL, policy: { ...snapshot.policy }, revision: snapshot.revision,
         runId: responseId, model: createGraphModel(model),
         onChunk: (chunk) => usePaperChatStore.getState().appendResponse(responseId, chunk),
@@ -51,7 +61,7 @@ export function usePaperAssistant(activeDocumentId: string | null) {
       return true;
     } catch (reason: unknown) {
       if (controller.signal.aborted && !timedOut) { usePaperChatStore.getState().completeRequest(responseId); return false; }
-      usePaperChatStore.getState().failRequest(responseId, timedOut ? '本次任务达到 150 秒上限，已停止。可以缩小问题后重试。'
+      usePaperChatStore.getState().failRequest(responseId, timedOut ? `本次任务达到 ${timeoutMs / 1000} 秒上限，已停止。可以减少论文数量后重试。`
         : readableLLMError(reason));
       return false;
     } finally { window.clearTimeout(timeout); }

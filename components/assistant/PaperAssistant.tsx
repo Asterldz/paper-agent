@@ -12,6 +12,8 @@ import { WikiPanel } from './WikiPanel';
 import { loadWiki, WIKI_CHANGED } from '@/services/storage/wikiLibrary';
 import { useAssistantFloat } from '@/hooks/useAssistantFloat';
 import { PetSprite } from './PetSprite';
+import { PaperMessage } from './PaperMessage';
+import { ResearchResults } from './ResearchResults';
 
 const summaryPrompt = '请总结当前整篇论文，按“研究问题、核心方法、实验或数据、主要结果、局限”组织，并引用对应页码。';
 
@@ -89,12 +91,11 @@ export function PaperAssistant({ activeDocumentId, onNavigate, onOpenReferences,
   const ready = documentPages.length > 0;
   const petMotion = floating.petCarried ? 'carried' : petReaction !== 'idle' ? petReaction : isLoading ? 'thinking' : 'idle';
   const petEvents = floating.events('pet');
-  const canAsk = ready || wikiCount > 0;
   const openSource = (source: EvidenceSource) => {
     if (source.url) {
       try {
         const url = new URL(source.url);
-        if (url.protocol === 'https:' && ['doi.org', 'europepmc.org', 'arxiv.org'].includes(url.hostname)) window.open(url.toString(), '_blank', 'noopener,noreferrer');
+        if (url.protocol === 'https:' && ['doi.org', 'europepmc.org', 'arxiv.org'].includes(url.hostname) && !url.username && !url.password) window.open(url.toString(), '_blank', 'noopener,noreferrer');
       } catch { /* Old or invalid source links must not navigate the local reader. */ }
       return;
     }
@@ -105,7 +106,7 @@ export function PaperAssistant({ activeDocumentId, onNavigate, onOpenReferences,
     ? `正在阅读并建立全文索引（共 ${totalPages} 页）…`
     : totalPages > 0 && !ready
       ? '没有发现可提取的文字，扫描版 PDF 需要 OCR。'
-      : '请先打开一篇 PDF。';
+      : '直接告诉我需要：查找相关论文、归纳研究洞察或对比文献。年份、阅读篇数和排序偏好也可以一起说明，无需切换任务。';
 
   return (
     <>
@@ -114,7 +115,7 @@ export function PaperAssistant({ activeDocumentId, onNavigate, onOpenReferences,
         <section aria-label="论文 AI 助手" className={`paper-assistant-window paper-assistant-floating ${floating.dragging ? 'is-moving' : ''}`} style={floating.layout ? { left: floating.layout.panel.x, top: floating.layout.panel.y, width: floating.layout.panel.width, height: floating.layout.panel.height, right: 'auto', bottom: 'auto' } : undefined}>
           <header {...floating.events('panel')} className="assistant-drag-header flex items-center gap-3 border-b border-[#e1e3e7] bg-white px-4 py-3" title="按住标题栏移动窗口与宠物">
             <AssistantMark />
-            <div className="min-w-0 flex-1"><h2 className="text-sm font-semibold text-[#34363b]">文献助手</h2><p className="truncate text-xs text-[#92959c]">LangGraph · {fileName || (wikiCount ? '知识库问答' : '等待打开文献')}</p></div>
+            <div className="min-w-0 flex-1"><h2 className="text-sm font-semibold text-[#34363b]">文献助手</h2><p className="truncate text-xs text-[#92959c]">{fileName || (wikiCount ? '知识库问答与联网研究' : '阅读、联网检索与研究')}</p></div>
             <button className="toolbar-button" onClick={() => setWikiOpen(true)} type="button">知识库{wikiDrafts ? ` · ${wikiDrafts} 待审` : ''}</button>
             <button aria-label="关闭论文助手" className="icon-button" onClick={() => setOpen(false)} type="button">×</button>
           </header>
@@ -126,7 +127,8 @@ export function PaperAssistant({ activeDocumentId, onNavigate, onOpenReferences,
               <div className={`flex items-start gap-2 ${message.role === 'user' ? 'justify-end' : 'justify-start'}`} key={message.id}>
                 {message.role === 'assistant' ? <span className="assistant-message-mark"><AssistantMark compact /></span> : null}
                 <div className={`paper-chat-bubble ${message.role === 'user' ? 'paper-chat-user' : 'paper-chat-assistant'}`}>
-                  {message.content ? <MessageContent content={message.content} sources={message.report?.sources} onSource={openSource} /> : <ThinkingDots />}
+                  {message.content ? <PaperMessage content={message.content} sources={message.report?.sources} onSource={openSource} /> : <ThinkingDots />}
+                  {message.report?.research ? <ResearchResults report={message.report} content={message.content} /> : null}
                   {message.report ? <AgentRunDetails report={message.report} onSource={openSource} /> : null}
                 </div>
               </div>
@@ -146,10 +148,10 @@ export function PaperAssistant({ activeDocumentId, onNavigate, onOpenReferences,
           <div className="border-t border-[#e1e3e7] bg-white p-3">
             {ready ? <div className="mb-2 flex gap-2 overflow-x-auto pb-0.5"><button className="assistant-suggestion" disabled={isLoading} onClick={() => submit(summaryPrompt)} type="button">总结整篇</button><button className="assistant-suggestion" disabled={isLoading} onClick={() => submit('这篇论文的核心方法是什么？请引用页码。')} type="button">核心方法</button><button className="assistant-suggestion" disabled={isLoading} onClick={() => submit('论文有哪些主要结论和局限？请引用页码。')} type="button">结论与局限</button>{referenceCount ? <button className="assistant-suggestion" onClick={onOpenReferences} type="button">参考文献 {referenceCount}</button> : null}</div> : null}
             <form className="flex gap-2" onSubmit={(event) => { event.preventDefault(); submit(input); }}>
-              <input ref={inputRef} className="min-w-0 flex-1 rounded-[3px] border border-[#d8d3c9] bg-[#fffefa] px-3 text-xs outline-none focus:border-[#6d837c]" disabled={!canAsk} onChange={(event) => setInput(event.target.value)} placeholder={canAsk ? '询问文献，或整理到知识库…' : '打开文献后可提问'} value={input} />
-              {isLoading ? <button className="assistant-send assistant-stop" onClick={cancel} type="button">停止</button> : <button className="assistant-send" disabled={!canAsk || !input.trim()} type="submit">发送</button>}
+              <input ref={inputRef} aria-label="文献问题或研究主题" className="min-w-0 flex-1 rounded-[3px] border border-[#d8d3c9] bg-[#fffefa] px-3 text-xs outline-none focus:border-[#6d837c]" onChange={(event) => setInput(event.target.value)} placeholder="直接提问、找论文、做洞察或对比…" value={input} />
+              {isLoading ? <button className="assistant-send assistant-stop" onClick={cancel} type="button">停止</button> : <button className="assistant-send" disabled={!input.trim()} type="submit">发送</button>}
             </form>
-            {!activeModelId ? <button className="mt-2 text-xs font-medium text-[#4b63b0]" onClick={onOpenSettings} type="button">需要先配置分析模型 →</button> : <p className="mt-2 text-xs leading-4 text-[#858b95]">优先读当前论文，按需检索外部文献与开放全文。检索会发送题名或关键词；点击来源可核对全文或摘要。</p>}
+            {!activeModelId ? <button className="mt-2 text-xs font-medium text-[#4b63b0]" onClick={onOpenSettings} type="button">需要先配置分析模型 →</button> : <p className="mt-2 text-xs leading-4 text-[#858b95]">根据对话按需查读资料，全文片段与摘要分别标注；联网研究最多 180 秒，可随时停止。</p>}
           </div>
           </div>
           {['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'].map((edge) => <div key={edge} aria-hidden="true" className={`assistant-resize assistant-resize-${edge}`} {...floating.events(edge)} />)}
@@ -183,13 +185,4 @@ function AssistantMark({ compact = false }: { compact?: boolean }) {
 
 function ThinkingDots() {
   return <span aria-label="正在思考" className="thinking-dots"><i /><i /><i /></span>;
-}
-
-function MessageContent({ content, sources, onSource }: { content: string; sources?: EvidenceSource[]; onSource: (source: EvidenceSource) => void }) {
-  const parts = content.split(/(\[E\d+\])/g);
-  return parts.map((part, index) => {
-    const source = sources?.find((item) => `[${item.id}]` === part);
-    if (source) return <button className="paper-page-citation" key={`${part}-${index}`} onClick={() => onSource(source)} title={source.title} type="button">[{source.referenceNumber ? `参考 ${source.referenceNumber} · ` : ''}{source.url ? source.locator ?? '外部来源' : `P${source.pageNumber}`}]</button>;
-    return <span key={`${index}-${part.slice(0, 12)}`}>{part}</span>;
-  });
 }

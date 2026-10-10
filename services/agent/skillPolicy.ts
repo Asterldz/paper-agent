@@ -1,6 +1,6 @@
 import type { ReadingPolicy } from '@/types/agentRuntime';
 
-export const READING_SKILL_VERSION = 'paper-reading-1.2.0';
+export const READING_SKILL_VERSION = 'paper-reading-1.3.1';
 export const EVOLUTION_SKILL_VERSION = 'paper-reading-evolution-1.0.0';
 export const DEFAULT_READING_POLICY: ReadingPolicy = {
   answerStyle: 'structured', referenceDepth: 'when-needed', termDetail: 'brief',

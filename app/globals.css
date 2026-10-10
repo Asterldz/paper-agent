@@ -186,6 +186,7 @@ button:not(:disabled) { cursor: pointer; }
 .assistant-resize-sw { left: -5px; bottom: -5px; cursor: nesw-resize; }
 .assistant-resize-se::after { content: ''; position: absolute; right: 7px; bottom: 7px; width: 7px; height: 7px; border-right: 2px solid #8699ae; border-bottom: 2px solid #8699ae; }
 .paper-pet-launcher.paper-cat-launcher { width: 80px; height: 80px; z-index: 36; transition: none; }
+.paper-pet-launcher.paper-cat-launcher.paper-pet-launcher-open { z-index: 34; }
 .paper-cat-launcher .assistant-mark { width: 80px; height: 80px; animation: none; }
 .paper-cat-launcher:hover, .paper-cat-launcher.paper-pet-dragging { transform: none; }
 .paper-cat-launcher .paper-pet-reaction { display: none; }
@@ -210,6 +211,16 @@ button:not(:disabled) { cursor: pointer; }
 .paper-chat-bubble { border-radius: 8px; }
 .paper-chat-assistant { border: 1px solid #dfe1e5; background: #fff; color: #45484f; }
 .paper-chat-user { background: #3d4046; color: #fff; }
+.paper-chat-assistant { min-width: 0; }
+.paper-message-content { white-space: normal; overflow-wrap: anywhere; }
+.paper-comparison-scroll { max-width: 100%; margin: 10px 0; overflow-x: auto; }
+.paper-comparison-table { width: 100%; min-width: 420px; border-collapse: collapse; text-align: left; }
+.paper-comparison-table th, .paper-comparison-table td { min-width: 110px; border: 1px solid #e1e3e7; padding: 7px; vertical-align: top; }
+.paper-comparison-table th { background: #f4f5f6; font-weight: 600; }
+.research-results { margin-top: 10px; border-top: 1px solid #e1e3e7; padding-top: 8px; white-space: normal; font-size: 11px; }
+.research-results summary { cursor: pointer; }
+.research-paper-card { margin: 8px 0; border-left: 2px solid #bcc9c3; padding-left: 8px; overflow-wrap: anywhere; }
+.research-paper-card a:hover { text-decoration: underline; }
 .assistant-suggestion { border-color: #dfe1e5; border-radius: 6px; background: #f7f8f9; color: #666a72; }
 .assistant-suggestion:hover { border-color: #cbd0d6; background: #f0f1f3; color: #34373d; }
 .assistant-send { border-radius: 6px; background: #3d4046; color: #fff; }

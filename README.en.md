@@ -13,6 +13,7 @@ Built with **TypeScript, React, LangGraph, LangChain, PDF.js, and Electron**. Ru
 - **Reading and translation:** PDF viewing, selection translation, explanations, summaries, terminology, independent zoom, and an adjustable split layout.
 - **Conversational assistant:** a draggable animated cat opens a resizable conversation window for the current paper or multiple imported papers.
 - **Reference tracing:** find local references, then use external search/read tools when needed. Distinguish full text, abstracts, and metadata, with source locations.
+- **Online research:** search topics without opening a PDF, filter publication years, synthesize insights, render multi-paper comparisons, inspect candidate/read records, and export results as Markdown.
 - **Literature management:** local library, user-defined folders, reading history, and restoration. Organization is inside the app, not unrestricted filesystem moves.
 - **Knowledge notes:** draft paper, concept, or comparison pages; review before saving, search, check sources, retain revisions, and export Markdown.
 - **Controlled preference adaptation:** a reading skill handles core tasks; an evolution skill proposes bounded changes with review, version checks, and rollback.
@@ -95,6 +96,8 @@ After updating the source, reinstall dependencies, run `npm run local:build`, st
 4. Try: “What are this paper's methods and limitations? Include sources.” Or: “Check the original description of this method in the cited reference.”
 5. Ask for knowledge-page drafts, then check sources and approve them in the knowledge panel.
 
+Describe the request directly in the assistant without selecting a task. For example: “Find EEG artifact-removal papers from 2020–2026, prioritize recent work, read 3 papers, and compare their methods and limitations with the current paper.” The model selects tools from the conversation and passes year, ordering, and reading limits through validated parameters. Online research defaults to 3 papers; request 1–4 in the conversation. Runs allow at most 6 planning rounds, 12 tool calls, and 180 seconds; ordinary Q&A retains its existing limits without forced online search. Candidate/read records distinguish bibliographic matches from inspected full-text passages or abstracts.
+
 Thinking parameters, output limits, and cross-origin policies vary by provider. Incompatible configurations may fail; the app does not grant access to paid APIs.
 
 ## Data, privacy, and costs
@@ -108,7 +111,7 @@ Thinking parameters, output limits, and cross-origin policies vary by provider. 
 ## Current limitations
 
 - PDF parsing requires a text layer; there is no general OCR workflow. Complex columns, equations, headers, and cross-page selection may need manual checking. TXT/Markdown exports do not guarantee layout preservation.
-- External search uses Crossref and Europe PMC. Full-text reading supports applicable Europe PMC open articles and arXiv PDFs identified by ID. It does not bypass paywalls or crawl arbitrary websites.
+- External search uses Crossref, Europe PMC, and arXiv topic/identifier searches. Full-text reading supports applicable Europe PMC open articles and arXiv PDFs. Some results provide only abstracts or metadata. Availability depends on academic providers; arXiv metadata calls use per-process spacing and a daily cache. It does not bypass paywalls or crawl arbitrary websites.
 - Vector retrieval, unattended continuous evolution, autonomous background scheduling, and model training are not implemented.
 - Automated tests mainly validate mechanisms with simulated models, not real-paper answer accuracy, every provider's compatibility, or performance benchmarks.
 - The build still includes its original Sites/Cloudflare integration. It is not fully decoupled; do not simply delete its configuration or reuse the original hosting identity to publish.

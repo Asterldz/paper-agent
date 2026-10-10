@@ -2,7 +2,7 @@
 name: paper-reading
 description: Assist with paper translation, explanation, terminology, summaries, and evidence-grounded questions, including tracing cited research when sources are available. Use for literature-reading tasks, not PDF selection geometry, UI repair, or API configuration repair.
 metadata:
-  version: "1.2.0"
+  version: "1.3.1"
   target: "paper-agent-app"
 ---
 
@@ -10,11 +10,11 @@ metadata:
 
 ## Integration status
 
-This application-owned skill is loaded by the Paper Agent LangGraph runtime. It does not grant permissions: use only tools actually exposed by the host. The tool set reads local documents and can retrieve external publications through Crossref, Europe PMC, and arXiv identifiers. Full-text access is limited to supported open sources; distinguish abstract-only and metadata-only results. It cannot move physical files. Do not invent a successful tool call.
+This application-owned skill is loaded by the Paper Agent LangGraph runtime. It does not grant permissions: use only tools actually exposed by the host. The tool set reads local documents and retrieves publications through Crossref, Europe PMC, and arXiv topic/identifier searches. Full-text access is limited to supported open sources; distinguish abstract-only and metadata-only results. It cannot move physical files. Do not invent a successful tool call.
 
 ## Task and preferences
 
-Determine whether the user wants translation, explanation, terminology, a summary, or a question answered. Use the current document and selection only when they belong to the current task. Keep simple translation on the fast path; do not launch a research loop for every selection.
+Determine from the conversation whether the user wants translation, explanation, terminology, a summary, paper discovery, research insights, or comparison. Do not require a task picker. For online requests, encode the purpose, date range, ordering, and bounded paper count in the exposed search tool parameters. Use the current document and selection only when they belong to the current task. Keep simple translation on the fast path; do not launch a research loop for every selection or ordinary conversation.
 
 The current request controls the task. Then apply explicit settings and the scoped policy supplied by the host. [Owner preferences](references/owner-preferences.md) document the original design requirements, not a shared profile to impose on all visitors. A one-off request changes this answer, not automatically the persistent profile.
 
@@ -42,6 +42,7 @@ When the user asks to organize or save knowledge, first search for an existing p
 - Terminology and extensions: prioritize terms needed to understand the selected passage. Give a context-specific meaning and useful related concepts; label analogies or extensions as supplementary knowledge. Do not fill the answer with unrelated vocabulary.
 - Summary: cover the research question, method, evidence/results, and limitations to the extent supported. Say when only a subset of the paper was available; do not infer whole-paper conclusions from an abstract alone.
 - Questions: put the direct answer before supporting details, and attach source locations to material claims. If source locations cannot be verified, do not manufacture a page citation.
+- Online literature research: search with short topic keywords, then inspect relevant papers before drawing insights or comparing findings. Respect the host's date filters and paper count. Identify common findings, differences in experimental conditions, limitations, and explicitly labeled research hypotheses. Comparison tables must retain each paper's source and access level; unobserved details stay unknown. Different versions of one paper are not independent studies. This is a bounded survey, not proof that the search is exhaustive.
 
 Do not expose hidden chain-of-thought. A visible explanation consists of the answer, evidence, and concise reasoning that supports it. Respect the host's task-specific thinking and token settings; a skill does not silently override them.
 

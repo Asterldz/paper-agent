@@ -1,3 +1,5 @@
+import type { ResearchReport } from './research';
+
 export interface ReadingPolicy {
   answerStyle: 'concise' | 'structured';
   referenceDepth: 'when-needed' | 'prefer-primary';
@@ -38,6 +40,7 @@ export interface AgentRunReport {
   trace: AgentTraceEvent[];
   warnings: string[];
   stopReason: 'complete' | 'budget' | 'repeated-tool';
+  research?: ResearchReport;
 }
 
 export interface SkillCandidate {

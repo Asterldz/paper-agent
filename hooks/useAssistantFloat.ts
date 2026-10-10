@@ -23,8 +23,14 @@ function boxBounds(b: Box): Box {
 function beside(p: Point, width = 430, height = 620): Box {
   const v = bounds();
   // Prefer above the pet; near the top, use the side with more room.
-  if (p.y >= height + 20) return boxBounds({ width, height, x: p.x + PET - width, y: p.y - height - 12 });
-  if (p.y + PET + 12 + height <= v.height) return boxBounds({ width, height, x: p.x + PET - width, y: p.y + PET + 12 });
+  const minHeight = Math.min(340, v.height - pad * 2);
+  const above = p.y - pad - 12;
+  const below = v.height - pad - p.y - PET - 12;
+  if (above >= minHeight) {
+    const fittedHeight = Math.min(height, above);
+    return boxBounds({ width, height: fittedHeight, x: p.x + PET - width, y: p.y - fittedHeight - 12 });
+  }
+  if (below >= minHeight) return boxBounds({ width, height: Math.min(height, below), x: p.x + PET - width, y: p.y + PET + 12 });
   return boxBounds({ width, height, x: p.x > v.width / 2 ? p.x - width - 12 : p.x + PET + 12, y: p.y });
 }
 

@@ -11,7 +11,11 @@ async function request(params: Record<string, string>, signal: AbortSignal) {
 }
 
 export const externalPapers: ExternalPaperPort = {
-  search: async (query, signal) => (await request({ action: 'search', query }, signal)).json(),
+  search: async (query, signal, options = {}) => {
+    const params: Record<string, string> = { action: 'search', query };
+    for (const key of ['yearFrom', 'yearTo', 'sort', 'limit'] as const) if (options[key] !== undefined) params[key] = String(options[key]);
+    return (await request(params, signal)).json();
+  },
   read: async (id, signal) => {
     signal.throwIfAborted();
     const hit = cache.get(id);

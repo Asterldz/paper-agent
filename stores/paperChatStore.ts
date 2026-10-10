@@ -9,7 +9,7 @@ const welcomeMessage = (fileName?: string): PaperChatMessage => ({
   role: 'assistant',
   content: fileName
     ? `你好，我是小研。我会优先阅读《${fileName}》后再回答，也可以帮你总结整篇论文。`
-    : '你好，我是小研。打开一篇 PDF 后，我可以帮你总结论文并回答阅读问题。',
+    : '你好，我是小研。可以直接告诉我研究主题，联网查找、阅读和对比论文；也可以打开 PDF 后一起阅读。',
   createdAt: Date.now(),
 });
 
