@@ -1,6 +1,6 @@
 import { tool } from '@langchain/core/tools';
 import { z } from 'zod';
-import { preparePaperAgent } from './paperRetrieval';
+import { prepareHybridPaperAgent, preparePaperAgent, type EmbeddingPort } from './paperRetrieval';
 import { parseReferenceEntries, resolveReferences } from './referencePapers';
 import type { LibraryDocument } from '@/types/library';
 import type { DocumentPageText, TextSelection } from '@/types/pdf';
@@ -24,6 +24,7 @@ export interface LiteratureEnvironment {
   external?: ExternalPaperPort;
   wiki?: WikiPort;
   research?: ResearchRequest;
+  embeddings?: EmbeddingPort;
   onResearchActivated?: (request: ResearchRequest) => void;
 }
 
@@ -61,8 +62,14 @@ export function createLiteratureTools(env: LiteratureEnvironment) {
   };
   const search = async (documentId: string, query: string, referenceNumber?: number) => {
     const doc = await load(documentId);
-    const found = env.research ? researchEvidence(doc.pages, query) : preparePaperAgent(doc.pages, query, null).evidence.slice(0, 5);
-    return { status: found.length ? 'ok' : 'unavailable', evidence: found.map((item) => add(documentId, doc.title, item.pageNumber, item.text, referenceNumber)).filter(Boolean),
+    const prep = env.research
+      ? null
+      : env.embeddings
+        ? await prepareHybridPaperAgent(doc.pages, query, null, { embeddings: env.embeddings, signal: env.signal })
+        : preparePaperAgent(doc.pages, query, null);
+    const found = env.research ? researchEvidence(doc.pages, query) : prep!.evidence.slice(0, 5);
+    const retrievalMode = prep?.retrievalMode ?? 'bm25';
+    return { status: found.length ? 'ok' : 'unavailable', retrievalMode, evidence: found.map((item) => add(documentId, doc.title, item.pageNumber, item.text, referenceNumber)).filter(Boolean),
       note: '这是实际读取的片段，不代表已逐页阅读整篇论文。' };
   };
   if (env.selection?.selectedText.trim()) add(env.documentId, env.title, env.selection.pageNumber, env.selection.selectedText);

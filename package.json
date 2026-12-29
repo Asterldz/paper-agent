@@ -15,6 +15,7 @@
     "start": "vinext start",
     "lint": "eslint . --ignore-pattern dist --ignore-pattern .next",
     "test:agent": "tsx --test tests/agent*.test.ts",
+    "eval:evolution": "tsx scripts/eval-evolution.ts",
     "test:desktop": "node --test tests/desktop-runtime.test.cjs",
     "test:pet": "tsx --test tests/pet-animation.test.ts",
     "desktop:dev": "node desktop/dev-runner.mjs",

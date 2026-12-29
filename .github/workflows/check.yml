@@ -1,5 +1,7 @@
 name: Checks
+
 on: [push, pull_request]
+
 jobs:
   check:
     runs-on: ubuntu-latest
@@ -15,6 +17,7 @@ jobs:
       - run: npm run typecheck
       - run: npm run lint
       - run: npm run test:agent
+      - run: npm run eval:evolution -- --markdown
       - run: npm run test:desktop
       - run: npm run test:pet
       - run: npm run desktop:build

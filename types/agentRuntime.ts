@@ -4,6 +4,8 @@ export interface ReadingPolicy {
   answerStyle: 'concise' | 'structured';
   referenceDepth: 'when-needed' | 'prefer-primary';
   termDetail: 'brief' | 'extended';
+  citationStrictness: 'standard' | 'strict-per-claim';
+  comparisonLayout: 'prose' | 'structured-table';
 }
 
 export interface EvidenceSource {

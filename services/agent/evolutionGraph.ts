@@ -21,7 +21,7 @@ export async function proposeSkillEvolution(options: {
         ...(/deepseek/i.test(`${config.model} ${config.baseUrl}`) ? { modelKwargs: { thinking: { type: 'disabled' } } } : {}),
         configuration: { baseURL: config.baseUrl.trim().replace(/\/+$/, '').replace(/\/chat\/completions$/, ''), dangerouslyAllowBrowser: true } });
       const result = await model.invoke([
-        new SystemMessage(`${options.skill}\n当前运行模式：仅生成待审核候选。不改变任何源文件。只返回 JSON，形如 {"kind":"strategy","patch":{"answerStyle":"concise"},"reason":"原因"}。最多改变一个槽位：answerStyle=concise|structured，referenceDepth=when-needed|prefer-primary，termDetail=brief|extended。不明确或工程错误返回 kind=unclear|engineering、patch={}。不可修改权限、预算、API、评测。用户偏好以外的推测不得自动生效。`),
+        new SystemMessage(`${options.skill}\n当前运行模式：仅生成待审核候选。不改变任何源文件。只返回 JSON，形如 {"kind":"strategy","patch":{"answerStyle":"concise"},"reason":"原因"}。最多改变一个槽位：answerStyle=concise|structured，referenceDepth=when-needed|prefer-primary，termDetail=brief|extended，citationStrictness=standard|strict-per-claim，comparisonLayout=prose|structured-table。不明确或工程错误返回 kind=unclear|engineering、patch={}。不可修改权限、预算、API、评测。用户偏好以外的推测不得自动生效。`),
         new HumanMessage(JSON.stringify({ feedback: options.feedback, policy: options.policy })),
       ], { signal: options.signal });
       const content = typeof result.content === 'string' ? result.content.replace(/^```(?:json)?\s*|\s*```$/g, '').trim() : '';

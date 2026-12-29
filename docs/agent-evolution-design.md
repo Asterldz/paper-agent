@@ -22,7 +22,7 @@
 
 ## 策略边界
 
-可变字段仅包括 `answerStyle`、`referenceDepth` 和 `termDetail`。模型不能调整工具权限、预算、评测规则或源码，也不能修改进化器自身。
+可变字段仅包括宿主白名单内的 5 个枚举槽位：`answerStyle`、`referenceDepth`、`termDetail`、`citationStrictness` 和 `comparisonLayout`（单次模型提案最多修改 1 个槽位）。模型不能调整工具权限、预算、评测规则或源码，也不能修改进化器自身；涉及越权或 Prompt 注入的反馈由宿主规则直接拦截。
 
 每个请求使用固定策略快照。候选包含父版本，过期候选不能覆盖更新后的策略；回滚产生新版本，相关缓存按版本隔离。
 
@@ -40,7 +40,7 @@
 
 ## 验证与后续工作
 
-机制测试覆盖越权字段、候选审核、竞争更新、策略回滚、取消与缓存隔离。行为评测场景见 [反馈评测基线](../agent-skills/paper-reading-evolution/references/feedback-baseline.md)。
+机制测试与可执行离线门控评测（`npm run eval:evolution -- --markdown`）覆盖反馈四分类、Prompt 注入与越权字段拦截、候选审核、竞争更新、策略回滚、取消与缓存隔离，以及 Hybrid BM25+RRF 检索与降级回退。行为评测基线见 [反馈评测基线](../agent-skills/paper-reading-evolution/references/feedback-baseline.md)。
 
 当前未实现答案质量自动评分与晋升、后台无人值守迭代、跨设备记忆或模型训练。引用检查验证证据身份和位置，不等同于语义事实支持评估。
 

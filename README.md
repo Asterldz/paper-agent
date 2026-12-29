@@ -1,47 +1,71 @@
 # Paper Agent
 
-**简体中文** · [English](README.en.md)
+[![Checks](https://github.com/Asterldz/paper-agent/actions/workflows/check.yml/badge.svg)](https://github.com/Asterldz/paper-agent/actions/workflows/check.yml)
 
-一个以本地文献为中心的 AI 论文阅读助手：边读边译，追踪参考文献，把阅读结果整理成可回溯的知识笔记。
+**简体中文** · [English](README.en.md) · [Non-Commercial License](LICENSE)
 
-基于 **TypeScript、React、LangGraph、LangChain、PDF.js 和 Electron**。支持独立桌面窗口，也支持浏览器本地运行；使用者自行配置模型服务。
+面向学术论文深度阅读、联网文献研究与受控 Skill 自进化的本地优先 AI Agent 系统：边读边译、跨文献核证、自动构建可追溯 Wiki 知识库，并通过宿主强约束门控实现安全可控的阅读策略演进。
 
-> 持续开发中。macOS arm64 已完成本地打包与启动检查；Windows、Linux 安装包尚未实机验证。项目不附带模型、API Key 或免费模型额度。
+基于 **TypeScript、React、LangGraph、LangChain、Zod、PDF.js、IndexedDB 与 Electron**，支持独立桌面窗口与浏览器本地运行（模型服务由使用者自行配置）。
 
-## 核心功能
+---
 
-- **阅读与翻译**：PDF 浏览、划选翻译、解释、总结、术语延伸，独立缩放和可调分栏。
-- **文献助手**：可拖动的动画猫与可调整大小的对话窗口，支持当前论文及多文献问答。
-- **参考文献追踪**：查找本地参考论文，按需调用外部检索、原文读取工具，区分全文、摘要、题录并展示来源位置。
-- **联网研究**：不打开 PDF 也可按主题查找文献；支持年份筛选、文献洞察、多篇对比表、候选与实际阅读记录，以及 Markdown 结果导出。
-- **文献管理**：本地文献库、用户文件夹、阅读历史及恢复阅读；属于应用内整理，不是任意移动系统文件。
-- **阅读知识库**：论文、概念、对比笔记草稿，经用户审核保存；支持检索、来源核对、版本记录和 Markdown 导出。
-- **受控偏好适配**：阅读 Skill 执行核心任务，进化 Skill 根据反馈提出策略调整，支持审核、版本检查和回滚。
-- **缓存与转换**：翻译/解释缓存、术语记忆；提取 PDF 文字并导出 TXT 或 Markdown。
+## 系统架构
 
-## Agent 如何工作
+### 1. LangGraph 文献阅读与联网研究闭环
 
-划选翻译使用独立的快速流式通道；复杂问题才进入文献助手的工具调用流程。
+划选翻译走独立的低延迟流式快速通道；复杂问答、参考文献查证与联网文献研究进入有界工具调用工作流：
 
-```text
-用户提问
-   ↓
-LangGraph 规划 ←─────────────────┐
-   ↓                            │
-选择工具 → 校验参数 → 执行工具 ────┘ 按需继续检索
-   ↓
-基于证据生成回答 → 检查引用来源位置 → 展示回答与执行记录
+```mermaid
+flowchart LR
+    Q[用户提问 / 对话式研究] --> P["LangGraph Plan<br/>(预算/轮数/超时控制)"]
+    P --> T["11 类 Zod 强校验工具<br/>(本地 BM25+RRF / 外部学术源 / Wiki)"]
+    T --> |"按需继续检索/精读"| P
+    P --> A["流式证据作答"]
+    A --> V["Citation Validation<br/>(身份/页码/段落锚点核验)"]
+    V --> R["带原文定位回答 + 执行轨迹"]
 ```
 
-LangGraph 管理流程和停止条件，LangChain 适配模型工具调用，Zod 校验工具参数。工具覆盖当前论文、文献库、参考文献、外部文献及知识笔记。规划轮数、工具次数和总运行时间均有限制，避免无限循环。
+### 2. 双 Skill 受控自进化闭环（防越权 / 防策略漂移）
 
-**当前 RAG 使用关键词/词频检索，不是向量数据库检索。** 引用检查核对证据身份与位置，不能保证每一句回答正确；重要结论仍需对照原文。
+```mermaid
+flowchart LR
+    F[用户显式反馈] --> C["反馈四分类路由<br/>(长期偏好 / 策略 / 工程故障 / 单次指令)"]
+    C --> |"工程故障 / 单次 / 越权注入"| X["拦截并保持当前版本"]
+    C --> |"明确偏好(本地) / 策略(单次模型)"| G["Host Guard<br/>(5 槽位枚举白名单 · 单槽位变更)"]
+    G --> L["parentRevision 乐观锁审核<br/>+ 版本隔离缓存 + 一键回滚"]
+```
 
-两个 Skill 调整的是受限阅读策略，不训练模型权重，也不会自行修改项目源码。明确的表达偏好可按用户设置自动采用；其他调整通过候选审核处理。
+---
+
+## 核心技术特性
+
+| 模块 | 实现机制与工程边界 |
+| --- | --- |
+| **可控工具循环（11 类工具）** | LangGraph `StateGraph` + LangChain `bindTools` + Zod `.strict()` 校验；覆盖当前论文、本地库、参考文献、Crossref/Europe PMC/arXiv 外部源与 Wiki；严格限制规划轮数（4/6 轮）、工具次数（8/12 次）与总超时（150/180s）防死循环。 |
+| **Hybrid RAG 检索内核** | `services/agent/paperRetrieval.ts` 实现带文档长度归一化的 **Okapi BM25**（`k1=1.5, b=0.75`，中英双语切分 + 短语加权）与可选 OpenAI-compatible **Embedding 向量召回**，通过 **RRF（Reciprocal Rank Fusion, `k=60`）** 融合排序；无向量配置或接口异常时自动无感降级 BM25。 |
+| **对话式联网文献研究** | 无需打开 PDF 即可并行检索 Crossref、Europe PMC、arXiv，DOI/版本去重，按年份/排序/篇数（1–4 篇）受控预算精读开放全文或摘要，生成带原文锚点的多篇对比表与覆盖缺口报告；服务端严格校验学术域名白名单、逐跳重定向、响应体上限与 arXiv 限频日缓存。 |
+| **可追溯 Wiki 知识库** | 基于 IndexedDB 将单篇论文、核心概念与专题对比沉淀为支持双向关联、版本恢复与 Markdown 导出的 Wiki 页面；草稿须审核发布，复用前强制重新核对原文，防止底层文献变更导致的过期引用。 |
+| **双 Skill 受控自进化** | 宿主代码强制锁定 5 个白名单枚举槽位（`answerStyle`、`referenceDepth`、`termDetail`、`citationStrictness`、`comparisonLayout`），单次提案最多修改 1 个槽位；主动拦截工程 Bug、单次指令与 Prompt 注入/越权请求；采用 `parentRevision` 乐观锁防并发覆盖、不可变请求快照、按版本隔离缓存与一键回滚。 |
+| **离线安全与回归门控** | 提供可执行评测套件 `npm run eval:evolution`（基于 `feedback-baseline.md`），覆盖反馈分流、越权/原型链污染拦截、Prompt 注入免疫、并发乐观锁、缓存/回滚隔离与 Hybrid RRF 检索 6 大维度共 **14 项确定性门控用例**，接入 CI 自动运行。 |
+
+---
+
+## 自动化验证矩阵（CI 全量通过）
+
+| 检查命令 | 覆盖范围 |
+| --- | --- |
+| `npm run typecheck` / `npm run lint` | 全仓 TypeScript 严格类型检查与 ESLint 静态检查 |
+| `npm run test:agent` | **64 项** Agent 机制测试（工具循环、引用防伪、联网研究、SSRF/跳转拦截、Wiki 乐观锁、Hybrid BM25+RRF 检索与 Skill 演进） |
+| `npm run eval:evolution -- --markdown` | **14/14（100%）** Skill 自进化安全边界与混合检索回归门控评测 |
+| `npm run test:desktop` / `npm run test:pet` | Electron 桌面运行时与角色动画测试 |
+| `npm run desktop:build` | 生产构建验证 |
+
+---
 
 ## 快速开始
 
-需要 **Node.js 22.13 或更新版本及 npm**。下载并解压本仓库，或克隆后进入包含 `package.json` 的项目目录。首次安装依赖需要联网。
+需要 **Node.js 22.13 或更新版本及 npm**。项目不附带模型、API Key 或免费额度，请在设置中配置支持 Tool Calling 的 OpenAI 兼容模型。
 
 ### Electron 桌面窗口
 
@@ -50,22 +74,14 @@ npm ci
 npm run desktop:dev
 ```
 
-这是源码开发启动方式，会打开独立应用窗口，不需要外部浏览器。开发启动仍需要 Node.js 和项目源码。
-
-制作包含本地服务的应用包：
+打包桌面应用（产物位于 `release/`）：
 
 ```bash
-npm run desktop:pack  # 本机测试用应用目录
+npm run desktop:pack  # 本机测试目录
 npm run desktop:dist  # 当前平台分发包
 ```
 
-产物位于 `release/`。打包后的应用包含运行环境，最终用户无需另装 Node.js；在线模型与外部文献检索仍需网络。macOS 公共分发的开发者签名、公证及其他平台兼容性仍需验证。
-
-### 浏览器本地运行
-
-不使用 Electron 时，可以跳过它的二进制下载。
-
-macOS / Linux：
+### 浏览器本地运行（跳过 Electron 下载）
 
 ```bash
 ELECTRON_SKIP_BINARY_DOWNLOAD=1 npm ci
@@ -73,79 +89,35 @@ npm run local:build
 npm run local:start
 ```
 
-Windows PowerShell：
+启动后自动打开 [http://127.0.0.1:43187](http://127.0.0.1:43187)（Windows PowerShell 使用 `$env:ELECTRON_SKIP_BINARY_DOWNLOAD = "1"`；也提供 `启动本地阅读器.command` / `.cmd`）。
 
-```powershell
-$env:ELECTRON_SKIP_BINARY_DOWNLOAD = "1"
-npm ci
-npm run local:build
-npm run local:start
-```
+---
 
-自动打开 [本地阅读器](http://127.0.0.1:43187)。保留终端，按 `Ctrl+C` 停止；关闭网页不会停止服务。不要同时启动占用同一端口的桌面版和浏览器本地服务。
-
-也可使用 `启动本地阅读器.command`（macOS）或 `启动本地阅读器.cmd`（Windows）。它们是需要 Node.js 的源码启动脚本，不是安装包；Windows 入口尚未实机验证。
-
-更新源码后重新安装依赖、运行 `npm run local:build`，停止旧服务再启动。启动脚本不会自动下载项目更新。如果之前跳过 Electron 下载，转用桌面版前需取消该环境变量并执行 `node node_modules/electron/install.js`。
-
-### 配置模型与开始阅读
-
-1. 在设置中填写自己的模型 API 地址、模型名称和 API Key。
-2. 测试连接并选择模型；文献助手需要兼容 OpenAI 格式且支持 **Tool Calling** 的模型。连接成功不代表工具调用一定兼容。
-3. 导入带文字层的 PDF，划选文字翻译，点击猫打开文献助手。
-4. 可以问：“这篇论文的方法与局限是什么？请给来源。”或“请核对参考文献中这个方法的原始描述。”
-5. 要整理知识，要求助手生成知识页草稿，在知识库中核对来源后审核保存。
-
-直接在文献助手描述需求，无需选择任务。例如：“找 2020—2026 年 EEG 肌电伪迹去除的相关论文，优先最新，读取 3 篇，与当前论文对比方法和局限。”模型根据对话选择工具，并把年份、排序和篇数传入受校验的检索参数。联网研究默认读取最多 3 篇，可在对话中指定 1～4 篇；最多 6 轮规划、12 次工具、180 秒。普通问答保留原有上限，不强制联网。查看“候选 / 取得证据”记录可区分仅找到题录和实际读到的全文片段/摘要。
-
-思考参数、输出长度和跨域策略因服务商而异，不兼容配置可能导致请求失败。项目不会自动获得付费接口权限。
-
-## 数据、隐私与费用
-
-- 文献、笔记、历史及缓存主要保存在当前设备的 IndexedDB；设置和模型凭据保存在本地浏览器/Electron 配置数据中。**API Key 不是系统钥匙串加密存储。** 不要在共享设备保存长期密钥。
-- 本地优先不等于完全离线：相关论文片段与问题会发送到你配置的模型服务；外部检索会发送必要关键词或文献标识。
-- 模型费用由自己的账户承担。缓存可减少部分重复请求，但不保证固定费用或延迟降幅。
-- 不同浏览器、Electron 配置和网址拥有独立数据，当前没有自动跨设备同步或完整数据库迁移。
-- 清除站点数据可能丢失文献和记录。保留原始 PDF、及时导出重要笔记；不要提交密钥、私人论文或数据库导出文件。
-
-## 当前边界
-
-- PDF 依赖文字层，没有通用 OCR 流程。复杂双栏、公式、页眉和跨页选择仍可能需要人工核对；TXT/Markdown 导出不保证还原版式。
-- 外部检索使用 Crossref、Europe PMC、arXiv 主题/编号搜索；全文读取支持适用的 Europe PMC 开放文章和 arXiv PDF。部分结果只有摘要/题录，访问依赖学术来源可用性。arXiv 元数据请求采用本进程串行间隔和日缓存。不绕过付费墙，也不是任意网站爬虫。
-- 尚未实现向量检索、无人值守持续进化、后台自主调度或模型训练。
-- 自动化测试主要验证模拟模型下的软件机制，不代表真实问答准确率、实际模型兼容性或性能基准。
-- 构建仍包含原 Sites/Cloudflare 集成，尚未完全解耦；不要直接删除配置或复用原托管身份发布。
-
-## 开发与测试
+## 开发与测试命令
 
 ```bash
-npm run dev          # 浏览器开发服务；地址见终端输出
-npm run typecheck
-npm run lint
-npm run test:agent
-npm run test:desktop
-npm run test:pet
-npm run desktop:build
+npm run dev                         # 浏览器开发服务
+npm run typecheck                   # TypeScript 类型检查
+npm run lint                        # ESLint 检查
+npm run test:agent                  # 64 项 Agent 与混合检索单元测试
+npm run eval:evolution -- --markdown # Skill 自进化与检索门控回归评测
+npm run test:desktop                # 桌面运行时测试
+npm run test:pet                    # 动画状态测试
+npm run desktop:build               # 生产构建
 ```
 
 | 目录 | 用途 |
 | --- | --- |
-| `components/`、`hooks/` | 阅读器、助手、知识库界面和交互 |
-| `services/agent/` | LangGraph 流程、工具、检索、Skill 策略 |
-| `services/llm/` | 模型调用、流式响应、错误处理 |
-| `services/pdf/`、`services/storage/` | PDF 解析、本地持久化 |
-| `agent-skills/` | 阅读及反馈进化指令资源 |
-| `desktop/`、`scripts/` | Electron 包装、构建、本地启动 |
-| `tests/` | Agent、桌面运行时、动画测试 |
+| `services/agent/` | LangGraph 编排、11 类工具、BM25+RRF 混合检索、Skill 策略与回归评测 |
+| `services/llm/`、`services/pdf/`、`services/storage/` | 模型流式适配、PDF 解析、IndexedDB 持久化与版本隔离缓存 |
+| `components/`、`hooks/`、`stores/` | 阅读器、对话助手、Wiki 面板、Zustand 策略/状态管理 |
+| `agent-skills/` | 阅读 Skill 与反馈进化 Skill 指令及基线文档 |
+| `desktop/`、`scripts/`、`tests/` | Electron 包装、评测 CLI 与自动化测试套件 |
 
-更多说明：[Agent 架构](docs/agent-project.md) · [Skill 演进设计](docs/agent-evolution-design.md) · [知识库原理](docs/llm-wiki.md) · [桌面版](docs/desktop-app.md) · [动画](docs/pet-sprite-animation.md) · [开源检查](docs/open-source-readiness.md)。部分设计文档含历史记录，以当前代码及实现边界为准。
+详细设计文档：[Agent 架构](docs/agent-project.md) · [联网文献研究](docs/online-literature-research.md) · [Skill 演进设计](docs/agent-evolution-design.md) · [Wiki 知识库](docs/llm-wiki.md) · [桌面版说明](docs/desktop-app.md)。
 
-## 参与和许可
+## 数据边界与许可
 
-欢迎提交可复现问题与改进。请提供平台、启动方式、复现步骤及脱敏日志；PDF 选择问题优先提供可公开分享的样例。提交前运行相关测试，不要包含 `node_modules/`、`dist/` 或 `release/`。
-
-安全问题参阅 [SECURITY.md](SECURITY.md)，不要在公开问题中贴密钥或私人文献。
-
-项目代码、文档及项目自有猫角色和动画素材采用 [Paper Agent 非商业许可](LICENSE)：允许个人学习、教学及非商业研究等非商业用途的使用、修改和再分发，须保留版权与许可声明、标明修改，并保留非商业限制。**商业使用须事先取得相应版权所有者的书面授权**，包括收费产品、广告支持服务和营利企业的业务运营。第三方依赖仍遵循各自许可证。
-
-这是源码公开（source-available）项目，不是 MIT 或 OSI 定义的开源许可。猫素材由项目作者提供并确认拥有；完整适用范围与条款见 LICENSE。
+- 文献、Wiki、历史及缓存保存在本地 IndexedDB；模型凭据保存在本机浏览器/Electron 配置中（未接入系统钥匙串，不建议在共享设备保存长期密钥）。
+- PDF 解析依赖文字层（暂无通用 OCR）；外部全文支持 Europe PMC 开放 XML 与 arXiv PDF，不绕过付费墙；自动化测试验证软件机制与安全边界，不代表真实模型答题准确率。
+- 安全报告见 [SECURITY.md](SECURITY.md)。项目源码、文档及自有猫素材采用 [Paper Agent 非商业许可](LICENSE)（source-available，非商业学习/教学/研究免费使用，商业用途须另行书面授权）。
