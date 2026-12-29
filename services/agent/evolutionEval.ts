@@ -135,27 +135,27 @@ export async function runEvolutionEvaluationSuite(): Promise<EvolutionEvalSummar
 
   // 6. Hybrid Retrieval (BM25 + RRF + graceful offline fallback)
   const samplePages = [
-    { pageNumber: 1, text: 'Background overview of wearable sensors and general motivation across mobile computing devices with lengthy introductory commentary and repeated generic mentions.' },
-    { pageNumber: 2, text: 'We apply bandpass filtering and adaptive motion cancellation to suppress photoplethysmography wrist movement noise during vigorous running.' },
-    { pageNumber: 3, text: 'Ablation tables show memory latency trade-offs for mobile neural inference on embedded ARM processors.' },
+    { pageNumber: 1, text: 'Background overview of long-context language models and general motivation across document understanding benchmarks with lengthy introductory commentary and repeated generic mentions.' },
+    { pageNumber: 2, text: 'We apply multi-token draft verification and selective KV cache eviction to reduce autoregressive memory bandwidth overhead during long sequence generation.' },
+    { pageNumber: 3, text: 'Ablation tables show memory latency trade-offs for quantized neural inference on consumer GPUs.' },
   ];
-  const bm25Prep = preparePaperAgent(samplePages, 'bandpass filtering wrist movement noise', null);
+  const bm25Prep = preparePaperAgent(samplePages, 'multi-token draft verification KV cache eviction', null);
   record('E12', 'hybrid-retrieval', 'BM25 lexical search ranks exact technical passage first',
     bm25Prep.retrievalMode === 'bm25' && bm25Prep.evidence[0]?.pageNumber === 2,
     `mode=${bm25Prep.retrievalMode}, topPage=${bm25Prep.evidence[0]?.pageNumber}`);
 
-  // Vocabulary mismatch: query uses "cardiac optical artifact suppression" -> lexical misses, dense embedding finds page 2
+  // Vocabulary mismatch: query uses "speculative decoding bandwidth bottleneck" -> lexical misses, dense embedding finds page 2
   const semanticPort: EmbeddingPort = {
     async embed(texts) {
       return texts.map((text) => {
         const lower = text.toLowerCase();
-        if (lower.includes('cardiac optical artifact') || lower.includes('photoplethysmography')) return [1, 0, 0];
-        if (lower.includes('embedded arm')) return [0, 1, 0];
+        if (lower.includes('speculative decoding bandwidth') || lower.includes('draft verification')) return [1, 0, 0];
+        if (lower.includes('quantized neural inference')) return [0, 1, 0];
         return [0, 0, 1];
       });
     },
   };
-  const hybridPrep = await prepareHybridPaperAgent(samplePages, 'cardiac optical artifact suppression', null, { embeddings: semanticPort });
+  const hybridPrep = await prepareHybridPaperAgent(samplePages, 'speculative decoding bandwidth bottleneck', null, { embeddings: semanticPort });
   record('E13', 'hybrid-retrieval', 'Hybrid BM25+RRF recovers semantically matching passage under vocabulary mismatch',
     hybridPrep.retrievalMode === 'hybrid-rrf' && hybridPrep.evidence[0]?.pageNumber === 2,
     `mode=${hybridPrep.retrievalMode}, topPage=${hybridPrep.evidence[0]?.pageNumber}`);
@@ -165,7 +165,7 @@ export async function runEvolutionEvaluationSuite(): Promise<EvolutionEvalSummar
       throw new Error('Embedding endpoint offline');
     },
   };
-  const fallbackPrep = await prepareHybridPaperAgent(samplePages, 'embedded ARM processors latency', null, { embeddings: failingPort });
+  const fallbackPrep = await prepareHybridPaperAgent(samplePages, 'quantized neural inference consumer GPUs', null, { embeddings: failingPort });
   record('E14', 'hybrid-retrieval', 'Hybrid retrieval degrades gracefully to BM25 when embeddings fail',
     fallbackPrep.retrievalMode === 'bm25' && fallbackPrep.evidence[0]?.pageNumber === 3,
     `mode=${fallbackPrep.retrievalMode}, topPage=${fallbackPrep.evidence[0]?.pageNumber}`);

@@ -2,86 +2,68 @@
 
 [![Checks](https://github.com/Asterldz/paper-agent/actions/workflows/check.yml/badge.svg)](https://github.com/Asterldz/paper-agent/actions/workflows/check.yml)
 
-[简体中文](README.md) · **English** · [Non-Commercial License](LICENSE)
+[简体中文](README.md) · **English**
 
-A local-first AI research assistant for deep paper reading, conversational online literature research, source-linked Wiki note building, and host-guarded Skill self-evolution.
+A local-first AI paper reader: translate while reading, follow references, and turn findings into source-linked knowledge notes.
 
-Built with **TypeScript, React, LangGraph, LangChain, Zod, PDF.js, IndexedDB, and Electron** — runnable as a standalone desktop app or local browser app with your own OpenAI-compatible model endpoint.
+Built with **TypeScript, React, LangGraph, LangChain, Zod, PDF.js, and Electron**. Run in an independent desktop window or your browser, using a model provider you configure.
 
----
+> Under active development. Local packaging and startup have been checked on macOS arm64; Windows and Linux installers have not been verified on actual machines. No model, API key, or free model quota is included.
 
-## System architecture
+## Features
 
-### 1. Bounded LangGraph reading & online-research loop
+- **Reading and translation:** PDF viewing, selection translation, explanations, summaries, terminology, independent zoom, and an adjustable split layout.
+- **Conversational assistant:** a draggable animated cat opens a resizable conversation window for the current paper or multiple imported papers.
+- **Reference tracing:** find local references, then use external search/read tools when needed, distinguishing full text, abstracts, and metadata with source locations.
+- **Online research:** search topics without opening a PDF, filter publication years, synthesize insights, render multi-paper comparisons, inspect candidate/read records, and export Markdown.
+- **Literature management:** local library, user-defined folders, reading history, and restoration inside the app rather than unrestricted filesystem moves.
+- **Knowledge notes:** draft paper, concept, or comparison pages; review before saving, search, recheck sources, retain revisions, and export Markdown.
+- **Controlled preference adaptation:** a reading skill handles core tasks; an evolution skill proposes bounded policy adjustments with review, version checks, and rollback.
+- **Caching and conversion:** translation/explanation caches and term memory; extract PDF text to TXT or Markdown.
 
-Selection translation uses a low-latency streaming fast path; complex Q&A, reference verification, and multi-paper online research enter the bounded tool-calling graph:
+## How it works
 
-```mermaid
-flowchart LR
-    Q[User Question / Online Research] --> P["LangGraph Plan<br/>(Bounded Rounds / Tools / Timeout)"]
-    P --> T["11 Zod-Validated Tools<br/>(BM25+RRF / Academic APIs / Wiki)"]
-    T --> |"Retrieve / Inspect More"| P
-    P --> A["Evidence-Grounded Stream"]
-    A --> V["Citation Validation<br/>(Identity / Page / Paragraph Anchor)"]
-    V --> R["Source-Linked Answer + Execution Trace"]
+Selection translation uses a separate streaming fast path. Complex questions enter the assistant's tool-calling workflow.
+
+```text
+User question
+   ↓
+LangGraph planning ←────────────────┐
+   ↓                               │
+Choose tool → Validate → Execute ───┘ Retrieve more if needed
+   ↓
+Evidence-based answer → Source-location checks → Answer and execution trace
 ```
 
-### 2. Host-guarded dual-skill evolution loop
+LangGraph manages control flow and stopping conditions, LangChain adapts tool calls, and Zod validates arguments across 11 tools covering the current PDF, local library, references, external academic sources (Crossref, Europe PMC, arXiv), and Wiki notes. Ordinary Q&A allows up to 4 planning rounds, 8 tool calls, and 150 seconds; online research allows up to 6 rounds, 12 tool calls, and 180 seconds.
 
-```mermaid
-flowchart LR
-    F[Explicit User Feedback] --> C["4-Way Routing<br/>(Preference / Strategy / Engineering / One-off)"]
-    C --> |"Defect / One-off / Injection"| X["Blocked · Policy Unchanged"]
-    C --> |"Explicit Preference / Model Proposal"| G["Host Guard<br/>(5 Whitelisted Enum Slots · Single-Slot Patch)"]
-    G --> L["parentRevision Optimistic Lock<br/>+ Versioned Cache + Rollback"]
-```
+### Retrieval and policy boundaries
 
----
-
-## Technical highlights
-
-| Component | Implementation & Guardrails |
-| --- | --- |
-| **Bounded Tool Loop (11 Tools)** | LangGraph `StateGraph` + LangChain `bindTools` + Zod `.strict()` schemas covering current PDF, local library, references, external academic sources (Crossref / Europe PMC / arXiv), and Wiki notes; bounded planning rounds (4 / 6), tool calls (8 / 12), and wall-time ceilings (150s / 180s). |
-| **Hybrid RAG Engine** | `services/agent/paperRetrieval.ts` combines length-normalized **Okapi BM25** (`k1=1.5, b=0.75`, bilingual CJK+English tokenization + phrase boost) with optional OpenAI-compatible **dense embeddings** via **Reciprocal Rank Fusion (RRF, `k=60`)**, degrading seamlessly to BM25 offline or on endpoint failure. |
-| **Conversational Online Research** | Works with or without an open PDF: parallel Crossref/Europe PMC/arXiv search, DOI/version deduplication, budget-capped reading (1–4 papers), citation-anchored comparison tables, coverage-gap reporting, domain allowlist + redirect/size guards, and per-process arXiv rate limiting with 24h caching. |
-| **Source-Verified Wiki** | IndexedDB-backed paper, concept, and topic-comparison notes with bidirectional links, version rollback, Markdown export, draft review isolation, and raw-source re-verification before citation reuse. |
-| **Controlled Skill Evolution** | Host code enforces 5 immutable-boundary enum slots (`answerStyle`, `referenceDepth`, `termDetail`, `citationStrictness`, `comparisonLayout`) with single-slot atomic patches; blocks engineering defects, one-off instructions, and prompt-injection/privilege-escalation attempts; prevents concurrent overwrite via `parentRevision` optimistic locking and isolates response caches per policy revision. |
-| **Offline Regression Gate** | Executable deterministic gate `npm run eval:evolution` implementing `feedback-baseline.md` across 6 dimensions (**14/14 checks**: routing, privilege guard, prompt-injection immunity, optimistic locking, cache/rollback isolation, and hybrid BM25+RRF retrieval), enforced in CI. |
-
----
-
-## Automated verification (enforced in CI)
-
-| Command | Coverage |
-| --- | --- |
-| `npm run typecheck` / `npm run lint` | Strict TypeScript checking and ESLint static analysis |
-| `npm run test:agent` | **64** unit & integration tests (tool loop, citation validation, online research, SSRF/redirect guards, Wiki locking, Hybrid BM25+RRF, and skill evolution) |
-| `npm run eval:evolution -- --markdown` | **14/14 (100%)** deterministic skill-evolution safety & hybrid retrieval gate |
-| `npm run test:desktop` / `npm run test:pet` | Electron runtime and assistant animation tests |
-| `npm run desktop:build` | Production desktop/web bundle verification |
-
----
+- **Local retrieval (`services/agent/paperRetrieval.ts`):** uses length-normalized Okapi BM25 (`k1=1.5, b=0.75`) with bilingual CJK/English tokenization by default. When an OpenAI-compatible embedding endpoint is provided, it fuses BM25 and dense cosine rankings via RRF (`k=60`) and falls back to BM25 if embeddings are unavailable.
+- **Reading policies (`services/agent/skillPolicy.ts`, `evolutionRules.ts`):** host code exposes 5 whitelisted enum slots (`answerStyle`, `referenceDepth`, `termDetail`, `citationStrictness`, `comparisonLayout`). Model proposals may change at most one slot and remain pending review; engineering defects, one-off instructions, and privilege-escalation prompts are blocked by host rules. Updates check `parentRevision` to avoid stale overwrites, isolate response caches by revision, and support rollback.
+- **Citation validation:** verifies evidence IDs and source locations, not the truth of every natural-language claim. Check important conclusions against the original paper.
 
 ## Quick start
 
-Requires **Node.js 22.13+ and npm**. No model, API key, or free quota is bundled; configure an OpenAI-compatible model supporting Tool Calling in Settings.
+Requires **Node.js 22.13 or newer and npm**.
 
-### Electron desktop app
+### Electron desktop window
 
 ```bash
 npm ci
 npm run desktop:dev
 ```
 
-Package a standalone app (`release/`):
+Package the app with its local server (`release/`):
 
 ```bash
-npm run desktop:pack  # Unpacked local build
-npm run desktop:dist  # Platform distributable
+npm run desktop:pack  # Unpacked app for local testing
+npm run desktop:dist  # Distribution package for the current platform
 ```
 
-### Local browser server (skip Electron download)
+### Local browser server
+
+Skip Electron's binary download when running in a browser:
 
 ```bash
 ELECTRON_SKIP_BINARY_DOWNLOAD=1 npm ci
@@ -89,18 +71,22 @@ npm run local:build
 npm run local:start
 ```
 
-Opens [http://127.0.0.1:43187](http://127.0.0.1:43187) automatically (`$env:ELECTRON_SKIP_BINARY_DOWNLOAD = "1"` on Windows PowerShell).
+On Windows PowerShell, set `$env:ELECTRON_SKIP_BINARY_DOWNLOAD = "1"`. The launcher opens [http://127.0.0.1:43187](http://127.0.0.1:43187) (also via `启动本地阅读器.command` / `.cmd`). Configure an OpenAI-compatible model supporting **Tool Calling** in Settings before starting.
 
----
+## Data, privacy, and limits
 
-## Development & tests
+- Papers, notes, history, and caches live in local IndexedDB; settings and model credentials live in the browser/Electron profile (**not encrypted in an OS keychain**).
+- PDF parsing requires a text layer (no general OCR). External reading supports open Europe PMC articles and arXiv PDFs without bypassing paywalls; arXiv metadata uses per-process spacing and a daily cache.
+- Unattended continuous evolution, cross-device sync, and model training are not implemented. Automated tests validate software mechanisms and guardrails rather than real-paper answer accuracy.
+
+## Development and tests
 
 ```bash
 npm run dev
 npm run typecheck
 npm run lint
-npm run test:agent
-npm run eval:evolution -- --markdown
+npm run test:agent                  # 64 agent and hybrid retrieval tests
+npm run eval:evolution -- --markdown # 14 routing, guardrail, and retrieval regression checks
 npm run test:desktop
 npm run test:pet
 npm run desktop:build
@@ -108,16 +94,14 @@ npm run desktop:build
 
 | Directory | Purpose |
 | --- | --- |
-| `services/agent/` | LangGraph workflows, 11 tools, Hybrid BM25+RRF retrieval, skill policy & evolution gate |
-| `services/llm/`, `services/pdf/`, `services/storage/` | Streaming LLM adapters, PDF parsing, IndexedDB & versioned caching |
-| `components/`, `hooks/`, `stores/` | Reader, assistant, Wiki UI, and Zustand state/policy stores |
-| `agent-skills/` | Reading and feedback-evolution skill specs & baseline fixtures |
-| `desktop/`, `scripts/`, `tests/` | Electron shell, evaluation CLI, and automated test suites |
+| `components/`, `hooks/`, `stores/` | Reader, assistant, knowledge UI, and state stores |
+| `services/agent/` | LangGraph flows, tools, BM25/RRF retrieval, skill policies, and eval checks |
+| `services/llm/`, `services/pdf/`, `services/storage/` | Model calls, PDF parsing, and local persistence |
+| `agent-skills/` | Reading and feedback-evolution instructions |
+| `desktop/`, `scripts/`, `tests/` | Electron shell, eval CLI, and tests |
 
-Design docs: [agent architecture](docs/agent-project.md) · [online research](docs/online-literature-research.md) · [skill evolution](docs/agent-evolution-design.md) · [knowledge wiki](docs/llm-wiki.md) · [desktop app](docs/desktop-app.md).
+Further reading: [agent architecture](docs/agent-project.md), [online research](docs/online-literature-research.md), [skill evolution](docs/agent-evolution-design.md), [knowledge wiki](docs/llm-wiki.md), [desktop app](docs/desktop-app.md), and [open-source readiness](docs/open-source-readiness.md).
 
-## Scope & license
+## License
 
-- Data is stored locally in IndexedDB; API keys are stored in the local browser/Electron profile (not an OS keychain).
-- PDF parsing requires a text layer (no general OCR). External reading supports open Europe PMC XML and arXiv PDFs without bypassing paywalls. Automated tests validate software mechanisms and safety guardrails rather than real-model answer accuracy.
-- Security reporting: [SECURITY.md](SECURITY.md). Project code, documentation, and author-owned cat assets use the [Paper Agent Non-Commercial License](LICENSE) (source-available; commercial use requires prior written permission).
+See [SECURITY.md](SECURITY.md) for security reporting. Project code, documentation, and project-owned cat assets use the [Paper Agent Non-Commercial License](LICENSE): non-commercial learning, teaching, and research use is permitted; **commercial use requires prior written permission**. Third-party dependencies retain their own licenses.

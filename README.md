@@ -2,70 +2,50 @@
 
 [![Checks](https://github.com/Asterldz/paper-agent/actions/workflows/check.yml/badge.svg)](https://github.com/Asterldz/paper-agent/actions/workflows/check.yml)
 
-**简体中文** · [English](README.en.md) · [Non-Commercial License](LICENSE)
+**简体中文** · [English](README.en.md)
 
-面向学术论文深度阅读、联网文献研究与受控 Skill 自进化的本地优先 AI Agent 系统：边读边译、跨文献核证、自动构建可追溯 Wiki 知识库，并通过宿主强约束门控实现安全可控的阅读策略演进。
+一个以本地文献为中心的 AI 论文阅读助手：边读边译，追踪参考文献，把阅读结果整理成可回溯的知识笔记。
 
-基于 **TypeScript、React、LangGraph、LangChain、Zod、PDF.js、IndexedDB 与 Electron**，支持独立桌面窗口与浏览器本地运行（模型服务由使用者自行配置）。
+基于 **TypeScript、React、LangGraph、LangChain、Zod、PDF.js 和 Electron**。支持独立桌面窗口，也支持浏览器本地运行；使用者自行配置模型服务。
 
----
+> 持续开发中。macOS arm64 已完成本地打包与启动检查；Windows、Linux 安装包尚未实机验证。项目不附带模型、API Key 或免费模型额度。
 
-## 系统架构
+## 核心功能
 
-### 1. LangGraph 文献阅读与联网研究闭环
+- **阅读与翻译**：PDF 浏览、划选翻译、解释、总结、术语延伸，独立缩放和可调分栏。
+- **文献助手**：可拖动的动画猫与可调整大小的对话窗口，支持当前论文及多文献问答。
+- **参考文献追踪**：查找本地参考论文，按需调用外部检索、原文读取工具，区分全文、摘要、题录并展示来源位置。
+- **联网研究**：不打开 PDF 也可按主题查找文献；支持年份筛选、文献洞察、多篇对比表、候选与实际阅读记录，以及 Markdown 结果导出。
+- **文献管理**：本地文献库、用户文件夹、阅读历史及恢复阅读；属于应用内整理，不是任意移动系统文件。
+- **阅读知识库**：论文、概念、对比笔记草稿，经用户审核保存；支持检索、来源核对、版本记录和 Markdown 导出。
+- **受控偏好适配**：阅读 Skill 执行核心任务，进化 Skill 根据反馈提出受限策略调整，支持审核、版本检查和回滚。
+- **缓存与转换**：翻译/解释缓存、术语记忆；提取 PDF 文字并导出 TXT 或 Markdown。
 
-划选翻译走独立的低延迟流式快速通道；复杂问答、参考文献查证与联网文献研究进入有界工具调用工作流：
+## 工作方式
 
-```mermaid
-flowchart LR
-    Q[用户提问 / 对话式研究] --> P["LangGraph Plan<br/>(预算/轮数/超时控制)"]
-    P --> T["11 类 Zod 强校验工具<br/>(本地 BM25+RRF / 外部学术源 / Wiki)"]
-    T --> |"按需继续检索/精读"| P
-    P --> A["流式证据作答"]
-    A --> V["Citation Validation<br/>(身份/页码/段落锚点核验)"]
-    V --> R["带原文定位回答 + 执行轨迹"]
+划选翻译使用独立的快速流式通道；复杂问题进入文献助手的工具调用流程。
+
+```text
+用户提问
+   ↓
+LangGraph 规划 ←─────────────────┐
+   ↓                            │
+选择工具 → Zod 校验 → 执行工具 ──┘ 按需继续检索
+   ↓
+基于证据生成回答 → 检查引用来源位置 → 展示回答与执行记录
 ```
 
-### 2. 双 Skill 受控自进化闭环（防越权 / 防策略漂移）
+LangGraph 管理流程和停止条件，LangChain 适配模型工具调用，Zod 校验工具参数。当前封装 11 类工具，覆盖当前论文、本地文献库、参考文献、外部学术源（Crossref、Europe PMC、arXiv）和知识笔记。普通问答限制最多 4 轮规划、8 次工具、150 秒；联网研究限制最多 6 轮规划、12 次工具、180 秒。
 
-```mermaid
-flowchart LR
-    F[用户显式反馈] --> C["反馈四分类路由<br/>(长期偏好 / 策略 / 工程故障 / 单次指令)"]
-    C --> |"工程故障 / 单次 / 越权注入"| X["拦截并保持当前版本"]
-    C --> |"明确偏好(本地) / 策略(单次模型)"| G["Host Guard<br/>(5 槽位枚举白名单 · 单槽位变更)"]
-    G --> L["parentRevision 乐观锁审核<br/>+ 版本隔离缓存 + 一键回滚"]
-```
+### 检索与受控策略演进
 
----
-
-## 核心技术特性
-
-| 模块 | 实现机制与工程边界 |
-| --- | --- |
-| **可控工具循环（11 类工具）** | LangGraph `StateGraph` + LangChain `bindTools` + Zod `.strict()` 校验；覆盖当前论文、本地库、参考文献、Crossref/Europe PMC/arXiv 外部源与 Wiki；严格限制规划轮数（4/6 轮）、工具次数（8/12 次）与总超时（150/180s）防死循环。 |
-| **Hybrid RAG 检索内核** | `services/agent/paperRetrieval.ts` 实现带文档长度归一化的 **Okapi BM25**（`k1=1.5, b=0.75`，中英双语切分 + 短语加权）与可选 OpenAI-compatible **Embedding 向量召回**，通过 **RRF（Reciprocal Rank Fusion, `k=60`）** 融合排序；无向量配置或接口异常时自动无感降级 BM25。 |
-| **对话式联网文献研究** | 无需打开 PDF 即可并行检索 Crossref、Europe PMC、arXiv，DOI/版本去重，按年份/排序/篇数（1–4 篇）受控预算精读开放全文或摘要，生成带原文锚点的多篇对比表与覆盖缺口报告；服务端严格校验学术域名白名单、逐跳重定向、响应体上限与 arXiv 限频日缓存。 |
-| **可追溯 Wiki 知识库** | 基于 IndexedDB 将单篇论文、核心概念与专题对比沉淀为支持双向关联、版本恢复与 Markdown 导出的 Wiki 页面；草稿须审核发布，复用前强制重新核对原文，防止底层文献变更导致的过期引用。 |
-| **双 Skill 受控自进化** | 宿主代码强制锁定 5 个白名单枚举槽位（`answerStyle`、`referenceDepth`、`termDetail`、`citationStrictness`、`comparisonLayout`），单次提案最多修改 1 个槽位；主动拦截工程 Bug、单次指令与 Prompt 注入/越权请求；采用 `parentRevision` 乐观锁防并发覆盖、不可变请求快照、按版本隔离缓存与一键回滚。 |
-| **离线安全与回归门控** | 提供可执行评测套件 `npm run eval:evolution`（基于 `feedback-baseline.md`），覆盖反馈分流、越权/原型链污染拦截、Prompt 注入免疫、并发乐观锁、缓存/回滚隔离与 Hybrid RRF 检索 6 大维度共 **14 项确定性门控用例**，接入 CI 自动运行。 |
-
----
-
-## 自动化验证矩阵（CI 全量通过）
-
-| 检查命令 | 覆盖范围 |
-| --- | --- |
-| `npm run typecheck` / `npm run lint` | 全仓 TypeScript 严格类型检查与 ESLint 静态检查 |
-| `npm run test:agent` | **64 项** Agent 机制测试（工具循环、引用防伪、联网研究、SSRF/跳转拦截、Wiki 乐观锁、Hybrid BM25+RRF 检索与 Skill 演进） |
-| `npm run eval:evolution -- --markdown` | **14/14（100%）** Skill 自进化安全边界与混合检索回归门控评测 |
-| `npm run test:desktop` / `npm run test:pet` | Electron 桌面运行时与角色动画测试 |
-| `npm run desktop:build` | 生产构建验证 |
-
----
+- **本地检索（`services/agent/paperRetrieval.ts`）**：默认采用带长度归一化的 Okapi BM25（`k1=1.5, b=0.75`，支持中英文切分与短语加权）；配置 OpenAI 兼容 Embedding 接口时，自动切换为 BM25 + 向量召回的 RRF（`k=60`）混合排序，接口不可用或离线时回退到 BM25。
+- **阅读策略（`services/agent/skillPolicy.ts`、`evolutionRules.ts`）**：宿主代码只开放 5 个白名单枚举槽位（`answerStyle`、`referenceDepth`、`termDetail`、`citationStrictness`、`comparisonLayout`），模型提案每次最多修改 1 个槽位且需审核；工程故障、单次指令与越权/注入请求由宿主规则拦截。采用 `parentRevision` 校验防并发覆盖，响应缓存按策略版本隔离，支持回滚。
+- **引用检查**：核对证据 ID 与来源位置，不能保证每一句自然语言结论正确；重要结论仍需对照原文。
 
 ## 快速开始
 
-需要 **Node.js 22.13 或更新版本及 npm**。项目不附带模型、API Key 或免费额度，请在设置中配置支持 Tool Calling 的 OpenAI 兼容模型。
+需要 **Node.js 22.13 或更新版本及 npm**。
 
 ### Electron 桌面窗口
 
@@ -77,11 +57,13 @@ npm run desktop:dev
 打包桌面应用（产物位于 `release/`）：
 
 ```bash
-npm run desktop:pack  # 本机测试目录
+npm run desktop:pack  # 本机测试用应用目录
 npm run desktop:dist  # 当前平台分发包
 ```
 
-### 浏览器本地运行（跳过 Electron 下载）
+### 浏览器本地运行
+
+不使用 Electron 时可以跳过它的二进制下载：
 
 ```bash
 ELECTRON_SKIP_BINARY_DOWNLOAD=1 npm ci
@@ -89,35 +71,39 @@ npm run local:build
 npm run local:start
 ```
 
-启动后自动打开 [http://127.0.0.1:43187](http://127.0.0.1:43187)（Windows PowerShell 使用 `$env:ELECTRON_SKIP_BINARY_DOWNLOAD = "1"`；也提供 `启动本地阅读器.command` / `.cmd`）。
+Windows PowerShell 使用 `$env:ELECTRON_SKIP_BINARY_DOWNLOAD = "1"`。启动后自动打开 [本地阅读器](http://127.0.0.1:43187)（也提供 `启动本地阅读器.command` / `.cmd`）。
 
----
+在设置中填写兼容 OpenAI 格式且支持 **Tool Calling** 的模型服务地址、模型名和 API Key 后即可开始使用。
 
-## 开发与测试命令
+## 数据、隐私与边界
+
+- 文献、笔记、历史及缓存保存在当前设备的 IndexedDB；设置与模型凭据保存在本机浏览器/Electron 配置数据中（**未接入系统钥匙串加密**，请勿在共享设备保存长期密钥）。
+- PDF 解析依赖文字层，暂无通用 OCR；外部全文支持 Europe PMC 开放文章和 arXiv PDF，不绕过付费墙，arXiv 元数据请求采用进程内串行间隔与日缓存。
+- 尚未实现无人值守持续进化、跨设备同步或模型权重训练；自动化测试验证软件机制与安全边界，不代表真实问答准确率。
+
+## 开发与测试
 
 ```bash
 npm run dev                         # 浏览器开发服务
-npm run typecheck                   # TypeScript 类型检查
+npm run typecheck                   # TypeScript 检查
 npm run lint                        # ESLint 检查
-npm run test:agent                  # 64 项 Agent 与混合检索单元测试
-npm run eval:evolution -- --markdown # Skill 自进化与检索门控回归评测
+npm run test:agent                  # 64 项 Agent 与混合检索测试
+npm run eval:evolution -- --markdown # 14 项反馈路由、越权拦截与混合检索回归检查
 npm run test:desktop                # 桌面运行时测试
-npm run test:pet                    # 动画状态测试
+npm run test:pet                    # 动画测试
 npm run desktop:build               # 生产构建
 ```
 
 | 目录 | 用途 |
 | --- | --- |
-| `services/agent/` | LangGraph 编排、11 类工具、BM25+RRF 混合检索、Skill 策略与回归评测 |
-| `services/llm/`、`services/pdf/`、`services/storage/` | 模型流式适配、PDF 解析、IndexedDB 持久化与版本隔离缓存 |
-| `components/`、`hooks/`、`stores/` | 阅读器、对话助手、Wiki 面板、Zustand 策略/状态管理 |
-| `agent-skills/` | 阅读 Skill 与反馈进化 Skill 指令及基线文档 |
-| `desktop/`、`scripts/`、`tests/` | Electron 包装、评测 CLI 与自动化测试套件 |
+| `components/`、`hooks/`、`stores/` | 阅读器、助手、知识库界面与状态管理 |
+| `services/agent/` | LangGraph 流程、工具、BM25/RRF 检索、Skill 策略与回归检查 |
+| `services/llm/`、`services/pdf/`、`services/storage/` | 模型调用、PDF 解析、本地持久化 |
+| `agent-skills/` | 阅读及反馈进化指令资源 |
+| `desktop/`、`scripts/`、`tests/` | Electron 包装、评测脚本与测试 |
 
-详细设计文档：[Agent 架构](docs/agent-project.md) · [联网文献研究](docs/online-literature-research.md) · [Skill 演进设计](docs/agent-evolution-design.md) · [Wiki 知识库](docs/llm-wiki.md) · [桌面版说明](docs/desktop-app.md)。
+更多说明：[Agent 架构](docs/agent-project.md) · [联网文献研究](docs/online-literature-research.md) · [Skill 演进设计](docs/agent-evolution-design.md) · [知识库原理](docs/llm-wiki.md) · [桌面版](docs/desktop-app.md) · [开源检查](docs/open-source-readiness.md)。
 
-## 数据边界与许可
+## 许可
 
-- 文献、Wiki、历史及缓存保存在本地 IndexedDB；模型凭据保存在本机浏览器/Electron 配置中（未接入系统钥匙串，不建议在共享设备保存长期密钥）。
-- PDF 解析依赖文字层（暂无通用 OCR）；外部全文支持 Europe PMC 开放 XML 与 arXiv PDF，不绕过付费墙；自动化测试验证软件机制与安全边界，不代表真实模型答题准确率。
-- 安全报告见 [SECURITY.md](SECURITY.md)。项目源码、文档及自有猫素材采用 [Paper Agent 非商业许可](LICENSE)（source-available，非商业学习/教学/研究免费使用，商业用途须另行书面授权）。
+安全问题参阅 [SECURITY.md](SECURITY.md)。项目代码、文档及自有猫素材采用 [Paper Agent 非商业许可](LICENSE)：允许个人学习、教学及非商业研究使用、修改和再分发；**商业使用须事先取得书面授权**。第三方依赖遵循各自许可证。
